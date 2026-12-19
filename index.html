@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#06101f">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<title>現場通話</title>
+<script src="peerjs.min.js"></script>
+<style>
+  /* ===== テーマ：藤誠電工ネイビー×イエロー／ミリタリー調 ===== */
+  :root{
+    --navy-0:#06101f;  --navy-1:#0b1a33; --navy-2:#102548; --navy-3:#1b3766; --navy-4:#2c4f86;
+    --yellow:#f5c400;  --yellow-d:#b38f00;
+    --text:#e6ecf5;    --sub:#8ea2c2;
+    --tx:#f5c400;      --red:#e0453a;   --orange:#e8822a;
+    --mono:"STM Local","Share Tech Mono",ui-monospace,Menlo,Consolas,monospace;
+    --stencil:"BOO Local","Black Ops One","Share Tech Mono",sans-serif;
+  }
+  /* アプリ版は同梱フォント（fonts/）、Web版で無ければ Google Fonts を使う */
+  @font-face{font-family:"BOO Local";src:url(fonts/black-ops-one-latin-400-normal.woff2) format("woff2");font-display:swap}
+  @font-face{font-family:"STM Local";src:url(fonts/share-tech-mono-latin-400-normal.woff2) format("woff2");font-display:swap}
+  *{box-sizing:border-box}
+  html,body{margin:0;color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
+    background:
+      linear-gradient(rgba(245,196,0,.035) 1px,transparent 1px) 0 0/24px 24px,
+      linear-gradient(90deg,rgba(245,196,0,.035) 1px,transparent 1px) 0 0/24px 24px,
+      radial-gradient(ellipse at top,var(--navy-2),var(--navy-0) 70%) fixed;
+    background-color:var(--navy-0);min-height:100vh}
+  body{padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);max-width:520px;margin:0 auto}
+  [hidden]{display:none!important}
+  button{font:inherit;border:0;border-radius:3px;cursor:pointer}
+
+  /* 共通パーツ */
+  .tag{font-family:var(--mono);font-size:11px;letter-spacing:.18em;color:var(--yellow);text-transform:uppercase}
+  .hazard{height:6px;margin:14px 0;
+    background:repeating-linear-gradient(-45deg,var(--yellow) 0 10px,var(--navy-1) 10px 20px);opacity:.9}
+  .frame{position:relative;background:linear-gradient(var(--navy-1),var(--navy-0));border:1px solid var(--navy-3);padding:4px 14px}
+  .frame::before,.frame::after{content:"";position:absolute;width:12px;height:12px;border:2px solid var(--yellow)}
+  .frame::before{top:-2px;left:-2px;border-right:0;border-bottom:0}
+  .frame::after{bottom:-2px;right:-2px;border-left:0;border-top:0}
+  .secHead{display:flex;justify-content:space-between;align-items:baseline;margin:18px 0 8px}
+  .secHead b{font-size:14px;letter-spacing:.06em;border-left:4px solid var(--yellow);padding-left:8px}
+
+  /* 参加画面 */
+  .brand{margin-top:22px}
+  h1{font-family:var(--stencil);font-weight:400;font-size:34px;letter-spacing:.06em;margin:4px 0 2px;color:var(--text)}
+  h1 span{color:var(--yellow)}
+  .sub{color:var(--sub);font-size:13px;margin:0}
+  label{display:block;font-size:12px;color:var(--sub);margin:16px 0 6px;letter-spacing:.04em}
+  label .tag{margin-right:8px}
+  input[type=text],input[type=password],input[type=time]{
+    width:100%;padding:14px;font-size:17px;border-radius:2px;border:1px solid var(--navy-3);
+    background:var(--navy-0);color:var(--text);font-family:inherit;outline:none}
+  input:focus{border-color:var(--yellow);box-shadow:0 0 0 2px rgba(245,196,0,.2)}
+  .big{width:100%;padding:18px;font-size:19px;font-weight:800;letter-spacing:.1em;
+    background:var(--yellow);color:var(--navy-0);margin-top:22px;
+    clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px)}
+  .big:active{background:var(--yellow-d)}
+  .big:disabled{opacity:.6}
+  .warn{background:rgba(224,69,58,.12);border:1px solid var(--red);color:#ffb4ad;padding:12px;font-size:14px;margin-top:12px}
+  .note{font-size:12px;color:var(--sub);margin-top:6px;line-height:1.6}
+
+  /* 通話画面：上部 */
+  .top{display:flex;justify-content:space-between;align-items:flex-end;margin-top:16px}
+  .ch{font-size:20px;font-weight:800;letter-spacing:.04em}
+  .status{font-family:var(--mono);font-size:12px;color:var(--sub);margin-top:2px}
+  .clock{font-family:var(--mono);font-size:22px;color:var(--yellow);text-align:right;line-height:1}
+  .clock small{display:block;font-size:10px;color:var(--sub);letter-spacing:.18em;margin-top:4px}
+  .dot{display:inline-block;width:8px;height:8px;background:var(--navy-4);margin-right:6px;vertical-align:middle}
+  .dot.ok{background:#3ddc84;box-shadow:0 0 6px #3ddc84}
+  .dot.ng{background:var(--red)} .dot.wait{background:var(--orange)}
+
+  /* 送信インジケーター（レーダー風） */
+  .mic{position:relative;margin:22px auto 8px;width:210px;height:210px;border-radius:50%;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    font-family:var(--stencil);font-size:30px;letter-spacing:.08em;color:var(--sub);
+    background:
+      radial-gradient(circle,transparent 0 30%,rgba(142,162,194,.15) 30% calc(30% + 1px),transparent calc(30% + 1px) 60%,rgba(142,162,194,.15) 60% calc(60% + 1px),transparent calc(60% + 1px)),
+      linear-gradient(transparent calc(50% - .5px),rgba(142,162,194,.15) calc(50% - .5px) calc(50% + .5px),transparent calc(50% + .5px)),
+      linear-gradient(90deg,transparent calc(50% - .5px),rgba(142,162,194,.15) calc(50% - .5px) calc(50% + .5px),transparent calc(50% + .5px)),
+      var(--navy-1);
+    border:3px solid var(--navy-3);transition:border-color .15s,box-shadow .15s,color .15s}
+  .mic::after{content:"";position:absolute;inset:-12px;border-radius:50%;border:1px dashed var(--navy-3)}
+  .mic small{font-family:inherit;font-family:-apple-system,"Hiragino Sans",sans-serif;font-size:13px;font-weight:700;letter-spacing:.04em;margin-top:6px;color:var(--text)}
+  .mic .jp{font-family:-apple-system,"Hiragino Sans",sans-serif;font-size:12px;font-weight:400;color:var(--sub);letter-spacing:0;margin-top:2px}
+  .mic.send{color:var(--tx);border-color:var(--tx);box-shadow:0 0 0 6px rgba(245,196,0,.12),0 0 30px rgba(245,196,0,.35)}
+  .mic.send::after{border-color:var(--yellow);animation:spin 6s linear infinite}
+  .mic.mute{color:var(--red);border-color:var(--red)}
+  .mic.break{color:var(--orange);border-color:var(--orange)}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* 入力レベル */
+  .meter{height:10px;background:var(--navy-0);border:1px solid var(--navy-3);overflow:hidden;margin:16px 0 4px;position:relative}
+  .meter i{display:block;height:100%;width:0;transition:width .05s;
+    background:repeating-linear-gradient(90deg,var(--yellow) 0 6px,transparent 6px 8px)}
+  .meter b{position:absolute;top:-2px;width:2px;height:14px;background:var(--red)}
+  .meterCap{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;color:var(--sub);letter-spacing:.15em}
+
+  /* 隊員リスト */
+  .members{padding:2px 14px}
+  .mem{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px dashed var(--navy-3);font-size:17px}
+  .mem:last-child{border-bottom:0}
+  .mem .who::before{content:"▸ ";color:var(--yellow)}
+  .talk{font-family:var(--mono);font-size:12px;color:var(--navy-4);letter-spacing:.12em}
+  .talk.on{color:var(--navy-0);background:var(--yellow);padding:2px 6px;font-weight:700}
+  .empty{color:var(--sub);font-size:14px;padding:12px 0;font-family:var(--mono)}
+
+  /* 操作ボタン */
+  .pocketBtn{width:100%;margin-top:16px;padding:16px;font-size:17px;font-weight:800;letter-spacing:.08em;color:var(--yellow);
+    background:var(--navy-0);border:1px solid var(--yellow)}
+  .row{display:flex;gap:10px;margin-top:10px}
+  .row button{flex:1;padding:16px;font-size:17px;font-weight:800;letter-spacing:.06em;color:var(--text);
+    background:var(--navy-2);border:1px solid var(--navy-4)}
+  .row button.on{background:var(--red);border-color:var(--red);color:#fff}
+  .row .leave{color:#ffd1cc;border:1px solid var(--red);
+    background:repeating-linear-gradient(-45deg,rgba(224,69,58,.22) 0 8px,rgba(224,69,58,.08) 8px 16px)}
+
+  /* 設定 */
+  details{margin:18px 0 30px;padding:4px 14px 16px}
+  summary{padding:12px 0;font-weight:800;cursor:pointer;letter-spacing:.06em}
+  summary::marker{color:var(--yellow)}
+  .seg{display:flex;background:var(--navy-0);border:1px solid var(--navy-3);padding:3px}
+  .seg button{flex:1;padding:10px;background:transparent;color:var(--sub);font-size:14px;font-weight:700}
+  .seg button.sel{background:var(--yellow);color:var(--navy-0)}
+  input[type=range]{width:100%;accent-color:var(--yellow)}
+  .times{display:flex;gap:8px;align-items:center}
+  .times span{color:var(--yellow);font-family:var(--mono)}
+  .chk{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:14px;color:var(--text)}
+  .chk input{width:22px;height:22px;accent-color:var(--yellow)}
+
+  /* ポケットモード（電池節約のため真っ黒のまま） */
+  #pocket{position:fixed;inset:0;background:#000;z-index:100;touch-action:none;
+    user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overflow:hidden}
+  #pocketInfo{position:absolute;width:220px;text-align:center;color:#3d3a2a;font-family:var(--mono);font-size:14px;line-height:1.7;pointer-events:none;letter-spacing:.08em}
+  .pdot{display:inline-block;width:9px;height:9px;background:#22262e;margin-right:6px;vertical-align:middle}
+  .pdot.on{background:#6b5600}
+  .pdot.mute{background:#6b1a14}
+  #unlockRing{position:absolute;width:120px;height:120px;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;text-align:center;
+    color:#8a7a3a;font-size:13px;line-height:1.4;
+    background:conic-gradient(var(--yellow) calc(var(--p,0)*1turn), #1f1f1f 0);}
+  #unlockRing::before{content:"";position:absolute;inset:5px;border-radius:50%;background:#000}
+  #unlockRing span{position:relative}
+
+  .toast{position:fixed;left:16px;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));
+    background:var(--navy-1);border-left:4px solid var(--yellow);color:var(--text);padding:12px 14px;font-size:14px;z-index:50;
+    box-shadow:0 6px 20px rgba(0,0,0,.5)}
+</style>
+</head>
+<body>
+
+<!-- ===== 参加画面 ===== -->
+<section id="setup">
+  <div class="brand">
+    <div class="tag">TOSEI DENKO // FIELD COMMS</div>
+    <h1>GENBA<span>-</span>COMMS</h1>
+    <p class="sub">現場通話 ― ボタン操作なしで、つないでいる全員と話せます（最大6人）</p>
+  </div>
+  <div class="hazard"></div>
+
+  <label><span class="tag">CALLSIGN</span>名前</label>
+  <input id="inName" type="text" placeholder="例：山田" maxlength="12">
+  <label><span class="tag">CHANNEL</span>チャンネル（現場名など）</label>
+  <input id="inCh" type="text" placeholder="例：〇〇ビル新築" maxlength="30">
+  <label><span class="tag">PASSCODE</span>合言葉（同じ合言葉の人とだけつながります）</label>
+  <input id="inPass" type="password" placeholder="社内で決めた合言葉" maxlength="40">
+
+  <button id="btnJoin" class="big">参加する</button>
+  <div id="secureWarn" class="warn" hidden>このページは https で開く必要があります（マイクが使えません）。</div>
+  <p class="note">Bluetoothヘッドセットは、参加前にスマホとつないでおけば自動でそちらが使われます。</p>
+</section>
+
+<!-- ===== 通話画面 ===== -->
+<section id="call" hidden>
+  <div class="top">
+    <div>
+      <div class="tag">CH //</div>
+      <div class="ch" id="chName"></div>
+      <div class="status"><span class="dot" id="netDot"></span><span id="netText">接続中…</span></div>
+    </div>
+    <div class="clock" id="clock">--:--<small>LOCAL TIME</small></div>
+  </div>
+  <div class="hazard"></div>
+
+  <div class="mic" id="micState">STANDBY<small>待機</small><span class="jp">話すと自動で送信</span></div>
+  <div class="meter"><i id="meterBar"></i><b id="meterTh"></b></div>
+  <div class="meterCap"><span>MIC LEVEL</span><span>▍THRESHOLD</span></div>
+
+  <div class="secHead"><b>隊員</b><span class="tag">SQUAD</span></div>
+  <div class="members frame" id="memberList"></div>
+
+  <button id="btnPocket" class="pocketBtn">ポケットモード</button>
+
+  <div class="row">
+    <button id="btnMute">ミュート</button>
+    <button id="btnLeave" class="leave">退出</button>
+  </div>
+
+  <details class="frame">
+    <summary>設定</summary>
+
+    <label>送信方式</label>
+    <div class="seg" id="modeSeg">
+      <button data-mode="vox">声を検知して送信</button>
+      <button data-mode="always">常に送信</button>
+    </div>
+    <p class="note">「声を検知」は黙っている間の雑音を送りません。騒がしい現場ではこちらがおすすめです。</p>
+
+    <label>声の検知感度（右ほど小さな声でも反応）</label>
+    <input id="sens" type="range" min="1" max="10" step="1">
+
+    <label>休憩中は自動でミュート</label>
+    <div class="times">
+      <input id="brStart" type="time"><span>〜</span><input id="brEnd" type="time">
+    </div>
+
+    <label class="chk"><input id="autoPocket" type="checkbox">30秒操作しないと自動でポケットモード</label>
+    <p class="note">iPhoneは「設定 → アクセシビリティ → アクセスガイド」をオンにして、通話画面でサイドボタンを3回押すと、ポケットの中で誤ってホームに戻るのを防げます。Androidは「アプリ固定」が同じ役割です。</p>
+
+    <label class="chk" id="awakeRow"><input id="awake" type="checkbox">画面を消さない（Web版は画面が消えると切れやすいため）</label>
+
+    <div id="nativeBox" hidden>
+      <label>画面オフでの通話</label>
+      <p class="note" id="batteryNote">アプリ版は画面を消しても通話が続きます。途中で切れる場合は、下のボタンから「電池の最適化」の対象外にしてください。</p>
+      <button id="btnBattery" class="big" style="margin-top:8px;font-size:16px;padding:14px">電池の最適化を解除する</button>
+    </div>
+  </details>
+</section>
+
+<!-- ===== ポケットモード ===== -->
+<div id="pocket" hidden>
+  <div id="pocketInfo">
+    <div><span class="pdot" id="pDot"></span><span id="pState">待機</span></div>
+    <div id="pMembers"></div>
+  </div>
+  <div id="unlockRing" hidden><span>長押しで<br>解除</span></div>
+</div>
+<div id="toast" class="toast" hidden></div>
+
+<script>
+/* =========================================================
+   現場通話（試作）
+   - PeerJS の公開サーバーで相手を見つけ、スマホ同士を直接つなぐ（メッシュ）
+   - チャンネル名＋合言葉から部屋IDを作り、枠(1〜6)を早い者勝ちで確保
+   - 番号の大きい枠の人が、小さい枠の人へ定期的に発信してつなぐ
+   ========================================================= */
+const MAX_SLOTS = 6;        // 1チャンネルの最大人数
+const SCAN_MS   = 4000;     // つながっていない相手を探す間隔
+const HANG_MS   = 700;      // 声が止んでから送信を閉じるまでの余韻
+const PREFIX    = 'toseigenba';
+
+const $ = id => document.getElementById(id);
+
+/* ---------- 設定の保存（使えない環境でも動くように） ---------- */
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem('gt_'+k); return v === null ? d : JSON.parse(v); }catch{ return d; } },
+  set(k, v){ try{ localStorage.setItem('gt_'+k, JSON.stringify(v)); }catch{} }
+};
+const settings = {
+  mode:  store.get('mode', 'vox'),
+  sens:  store.get('sens', 6),
+  brStart: store.get('brStart', '12:00'),
+  brEnd:   store.get('brEnd', '13:00'),
+  awake: store.get('awake', true),
+  autoPocket: store.get('autoPocket', true),
+};
+
+/* ---------- 状態 ---------- */
+const S = {
+  joined:false, leaving:false,
+  name:'', channel:'', roomKey:'', slot:0, peer:null,
+  ctx:null, rawStream:null, sendStream:null, sendTrack:null, localAn:null,
+  manualMute:false, lastVoice:0, members:new Map(),
+  timers:[], wakeLock:null, rejoinTimer:null,
+  sending:false, netKind:'wait', lastTouch:Date.now(), hiddenAt:0,
+};
+
+/* ---------- 初期表示 ---------- */
+$('inName').value = store.get('name', '');
+$('inCh').value   = store.get('channel', '');
+$('inPass').value = store.get('pass', '');
+if ($('inName').value && $('inCh').value) $('btnJoin').textContent = '前回のチャンネルに参加';
+if (!window.isSecureContext) $('secureWarn').hidden = false;
+
+$('sens').value = settings.sens;
+$('brStart').value = settings.brStart;
+$('brEnd').value = settings.brEnd;
+$('awake').checked = settings.awake;
+$('autoPocket').checked = settings.autoPocket;
+renderModeSeg();
+
+/* ---------- アプリ版（Android）との連携 ---------- */
+const isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const CallService = isNative
+  ? (window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin('CallService') : window.Capacitor.Plugins.CallService)
+  : null;
+if (isNative){
+  $('awakeRow').hidden = true;       // アプリ版は画面オフでも動くので不要
+  $('nativeBox').hidden = false;
+  $('btnBattery').onclick = () => CallService.requestBatteryExemption().catch(()=>{});
+  CallService.isBatteryExempt().then(r => {
+    if (r && r.exempt){ $('btnBattery').hidden = true; $('batteryNote').textContent = 'アプリ版は画面を消しても通話が続きます（電池の最適化：解除済み）。'; }
+  }).catch(()=>{});
+}
+async function nativeStart(){
+  if (!CallService) return;
+  try{ await CallService.start({ channel:S.channel }); }
+  catch(e){ console.warn('service start failed', e); alert('画面オフ用の常駐を開始できませんでした。画面をつけたままなら通話できます。'); }
+}
+function nativeStop(){ if (CallService) CallService.stop().catch(()=>{}); }
+
+/* ---------- PeerJS の読み込み（同梱ファイルが無ければネットから） ---------- */
+function ensurePeerJS(){
+  if (window.Peer) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
+    sc.onload = resolve;
+    sc.onerror = () => reject(new Error('通話ライブラリを読み込めません。通信状況を確認してください'));
+    document.head.appendChild(sc);
+  });
+}
+
+/* ---------- 部屋ID ---------- */
+async function makeRoomKey(channel, pass){
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(channel + '\n' + pass));
+  return [...new Uint8Array(buf)].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+const idOf   = slot => `${PREFIX}-${S.roomKey}-${slot}`;
+const slotOf = id => Number(String(id).split('-').pop());
+
+/* ---------- 参加 ---------- */
+$('btnJoin').onclick = async () => {
+  const name = $('inName').value.trim(), channel = $('inCh').value.trim(), pass = $('inPass').value;
+  if (!name || !channel){ alert('名前とチャンネルを入力してください'); return; }
+  store.set('name', name); store.set('channel', channel); store.set('pass', pass);
+
+  $('btnJoin').disabled = true; $('btnJoin').textContent = 'マイクを準備中…';
+  try{
+    S.name = name; S.channel = channel; S.leaving = false;
+    await ensurePeerJS();
+    S.roomKey = await makeRoomKey(channel, pass);
+    await setupAudio();
+    $('setup').hidden = true; $('call').hidden = false;
+    $('chName').textContent = channel;
+    S.joined = true;
+    startLoops();
+    if (isNative) await nativeStart(); else keepAwake(settings.awake);
+    await connectRoom();
+  }catch(e){
+    console.error(e);
+    alert('参加できませんでした：' + (e.message || e));
+    leave();
+  }finally{
+    $('btnJoin').disabled = false;
+    $('btnJoin').textContent = '前回のチャンネルに参加';
+  }
+};
+
+/* ---------- マイク ---------- */
+async function setupAudio(){
+  S.ctx = S.ctx || new (window.AudioContext || window.webkitAudioContext)();
+  await S.ctx.resume();
+  S.rawStream = await navigator.mediaDevices.getUserMedia({
+    audio:{ echoCancellation:true, noiseSuppression:true, autoGainControl:true }
+  });
+  const raw = S.rawStream.getAudioTracks()[0];
+  // 判定用(常に生)と送信用(オンオフする)を分ける
+  S.sendTrack = raw.clone();
+  S.sendStream = new MediaStream([S.sendTrack]);
+  const src = S.ctx.createMediaStreamSource(new MediaStream([raw]));
+  S.localAn = S.ctx.createAnalyser(); S.localAn.fftSize = 512;
+  src.connect(S.localAn);
+}
+
+function levelOf(an){
+  const buf = new Float32Array(an.fftSize);
+  an.getFloatTimeDomainData(buf);
+  let sum = 0; for (const v of buf) sum += v * v;
+  return Math.sqrt(sum / buf.length);
+}
+const thresholdOf = sens => 0.09 * Math.pow(0.7, sens - 1); // 感度1:0.09 〜 10:約0.0036
+
+/* ---------- 部屋へ接続 ---------- */
+function claimSlot(slot){
+  return new Promise((resolve, reject) => {
+    const p = new Peer(idOf(slot), { debug:1 });
+    let done = false;
+    p.on('open', () => { if (!done){ done = true; resolve(p); } });
+    p.on('error', err => { if (!done){ done = true; p.destroy(); reject(err); } });
+    setTimeout(() => { if (!done){ done = true; p.destroy(); reject(new Error('timeout')); } }, 10000);
+  });
+}
+
+async function connectRoom(){
+  setNet('wait', '接続中…');
+  for (let s = 1; s <= MAX_SLOTS; s++){
+    if (S.leaving) return;
+    try{
+      const p = await claimSlot(s);
+      S.peer = p; S.slot = s;
+      wirePeer(p);
+      setNet('ok', `接続中（${s}番）`);
+      scan();
+      return;
+    }catch(e){
+      if (e.type === 'unavailable-id') continue;   // その枠は使用中 → 次へ
+      console.warn('connect error', e);
+      setNet('ng', '接続できません。再試行します…');
+      scheduleRejoin(5000);
+      return;
+    }
+  }
+  setNet('ng', `満員です（最大${MAX_SLOTS}人）`);
+  scheduleRejoin(15000);
+}
+
+function wirePeer(p){
+  p.on('call', call => { call.answer(S.sendStream); attachCall(call); });
+  p.on('connection', conn => attachConn(conn));
+  p.on('disconnected', () => {
+    if (S.leaving || p.destroyed) return;
+    setNet('wait', '再接続中…');
+    setTimeout(() => { try{ if (!p.destroyed) p.reconnect(); }catch{} }, 1000);
+  });
+  p.on('open', () => { if (!S.leaving) setNet('ok', `接続中（${S.slot}番）`); });
+  p.on('error', e => {
+    if (e.type === 'peer-unavailable') return;     // 空いている枠に発信しただけ
+    console.warn('peer error', e.type, e);
+    if (['network','server-error','socket-error','socket-closed','unavailable-id'].includes(e.type)) scheduleRejoin(3000);
+  });
+  p.on('close', () => { if (!S.leaving) scheduleRejoin(3000); });
+}
+
+function scheduleRejoin(ms){
+  if (S.leaving || S.rejoinTimer) return;
+  S.rejoinTimer = setTimeout(async () => {
+    S.rejoinTimer = null;
+    if (S.leaving) return;
+    for (const id of [...S.members.keys()]) removeMember(id, false);
+    try{ S.peer && S.peer.destroy(); }catch{}
+    S.peer = null;
+    await connectRoom();
+  }, ms);
+}
+
+/* ---------- 相手を探す：番号の大きい側が小さい側へ発信 ---------- */
+function scan(){
+  const p = S.peer;
+  if (!p || p.destroyed || p.disconnected) return;
+  for (let s = 1; s < S.slot; s++){
+    const id = idOf(s);
+    const m = S.members.get(id);
+    if (m && (m.stream || Date.now() - m.startedAt < 8000)) continue;
+    if (m) removeMember(id, false);
+    const mm = ensureMember(id);
+    mm.startedAt = Date.now();
+    attachCall(p.call(id, S.sendStream, { metadata:{ name:S.name } }));
+    attachConn(p.connect(id, { metadata:{ name:S.name }, reliable:true }));
+  }
+}
+
+/* ---------- メンバー ---------- */
+function ensureMember(id){
+  if (!S.members.has(id)) S.members.set(id, { id, name:'', startedAt:Date.now(), level:0 });
+  return S.members.get(id);
+}
+
+function attachCall(call){
+  if (!call) return;
+  const m = ensureMember(call.peer);
+  if (m.call && m.call !== call){ try{ m.call.close(); }catch{} m.stream = null; }
+  m.call = call;
+  if (call.metadata && call.metadata.name) m.name = call.metadata.name;
+
+  call.on('stream', stream => {
+    if (m.call !== call || m.stream === stream) return;
+    m.stream = stream;
+    playRemote(m, stream);
+    if (!m.announced){ m.announced = true; beep('join'); }
+    render();
+  });
+  const end = () => { if (m.call === call) removeMember(call.peer, true); };
+  call.on('close', end);
+  call.on('error', end);
+
+  // 通信経路が切れたら掃除（次の探索でつなぎ直す）
+  const pc = call.peerConnection;
+  if (pc){
+    pc.addEventListener('iceconnectionstatechange', () => {
+      const st = pc.iceConnectionState;
+      if (st === 'failed' || st === 'closed') end();
+      if (st === 'disconnected'){
+        setTimeout(() => { if (pc.iceConnectionState === 'disconnected') end(); }, 8000);
+      }
+    });
+  }
+}
+
+function attachConn(conn){
+  if (!conn) return;
+  const m = ensureMember(conn.peer);
+  if (m.conn && m.conn !== conn){ try{ m.conn.close(); }catch{} }
+  m.conn = conn;
+  if (conn.metadata && conn.metadata.name){ m.name = conn.metadata.name; render(); }
+  conn.on('open', () => { try{ conn.send({ type:'hello', name:S.name }); }catch{} });
+  conn.on('data', d => {
+    if (d && d.type === 'hello' && typeof d.name === 'string'){ m.name = d.name.slice(0, 12); render(); }
+  });
+}
+
+function playRemote(m, stream){
+  if (m.audio){ m.audio.srcObject = null; m.audio.remove(); }
+  const a = document.createElement('audio');
+  a.autoplay = true; a.playsInline = true; a.srcObject = stream;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.play().catch(() => {});
+  m.audio = a;
+  try{
+    if (m.src) m.src.disconnect();
+    m.src = S.ctx.createMediaStreamSource(stream);
+    m.an = S.ctx.createAnalyser(); m.an.fftSize = 512;
+    m.src.connect(m.an);
+  }catch{}
+}
+
+function removeMember(id, announce){
+  const m = S.members.get(id);
+  if (!m) return;
+  S.members.delete(id);
+  try{ m.call && m.call.close(); }catch{}
+  try{ m.conn && m.conn.close(); }catch{}
+  try{ m.src && m.src.disconnect(); }catch{}
+  if (m.audio){ m.audio.srcObject = null; m.audio.remove(); }
+  if (announce && m.announced) beep('leave');
+  render();
+}
+
+/* ---------- 画面 ---------- */
+function render(){
+  const list = [...S.members.values()].filter(m => m.stream).sort((a, b) => slotOf(a.id) - slotOf(b.id));
+  const box = $('memberList');
+  const me = `<div class="mem"><span class="who">${esc(S.name)}（自分）</span><span class="talk" id="talk-me"></span></div>`;
+  if (!list.length){
+    box.innerHTML = me + `<div class="empty">AWAITING SQUAD… 参加を待っています</div>`;
+    return;
+  }
+  box.innerHTML = me + list.map(m =>
+    `<div class="mem"><span class="who">${esc(m.name || '（名前取得中）')}</span><span class="talk" data-id="${esc(m.id)}">—</span></div>`
+  ).join('');
+}
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+function setNet(kind, text){
+  S.netKind = kind; S.netText = text;
+  $('netDot').className = 'dot ' + kind;
+  $('netText').textContent = text;
+}
+
+/* ---------- 送信の判定ループ ---------- */
+function startLoops(){
+  stopLoops();
+  render();
+  S.timers.push(setInterval(tickAudio, 50));
+  S.timers.push(setInterval(scan, SCAN_MS));
+  S.timers.push(setInterval(tickPocket, 1000));
+  S.timers.push(setInterval(() => { if (S.ctx && S.ctx.state !== 'running') S.ctx.resume().catch(()=>{}); }, 2000));
+}
+function stopLoops(){ S.timers.forEach(clearInterval); S.timers = []; }
+
+function inBreak(){
+  const a = settings.brStart, b = settings.brEnd;
+  if (!a || !b || a === b) return false;
+  const d = new Date();
+  const now = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  return a < b ? (now >= a && now < b) : (now >= a || now < b);
+}
+
+function tickAudio(){
+  if (!S.localAn || !S.sendTrack) return;
+  const lvl = levelOf(S.localAn);
+  const th = thresholdOf(settings.sens);
+  const now = Date.now();
+  if (lvl > th) S.lastVoice = now;
+
+  const breakNow = inBreak();
+  const open = settings.mode === 'always' ? true : (now - S.lastVoice < HANG_MS);
+  const send = open && !S.manualMute && !breakNow;
+  if (S.sendTrack.enabled !== send) S.sendTrack.enabled = send;
+  S.sending = send; S.breakNow = breakNow;
+
+  // ポケットモード中は画面更新を最小限に（電池節約）
+  if (P.on){
+    const cls = 'pdot' + (S.manualMute || breakNow ? ' mute' : send ? ' on' : '');
+    const d = $('pDot'); if (d.className !== cls) d.className = cls;
+    return;
+  }
+
+  // メーター
+  $('meterBar').style.width = Math.min(100, lvl / 0.12 * 100) + '%';
+  $('meterTh').style.left = Math.min(100, th / 0.12 * 100) + '%';
+  $('meterTh').hidden = settings.mode === 'always';
+
+  // 自分の状態
+  const mic = $('micState');
+  let cls = '', html = '';
+  if (S.manualMute){ cls = 'mute'; html = 'MUTED<small>ミュート中</small><span class="jp">相手に声は届きません</span>'; }
+  else if (breakNow){ cls = 'break'; html = 'BREAK<small>休憩中</small><span class="jp">' + settings.brEnd + ' に自動で戻ります</span>'; }
+  else if (send){ cls = 'send'; html = 'TX<small>送信中</small><span class="jp">' + (settings.mode === 'always' ? '常に送信' : '声を検知') + '</span>'; }
+  else { html = 'STANDBY<small>待機</small><span class="jp">話すと自動で送信</span>'; }
+  if (mic.className !== 'mic ' + cls) mic.className = 'mic ' + cls;
+  if (mic.innerHTML !== html) mic.innerHTML = html;
+  const tm = document.getElementById('talk-me');
+  if (tm){ tm.textContent = send ? 'TX 話し中' : '—'; tm.className = 'talk' + (send ? ' on' : ''); }
+
+  // 相手の話し中表示
+  for (const m of S.members.values()){
+    if (!m.an) continue;
+    const l = levelOf(m.an);
+    m.level = l > 0.015 ? now : m.level;
+    const el = document.querySelector(`.talk[data-id="${CSS.escape(m.id)}"]`);
+    if (el){
+      const on = now - m.level < 400;
+      el.textContent = on ? 'TX 話し中' : '—';
+      el.className = 'talk' + (on ? ' on' : '');
+    }
+  }
+}
+
+/* ---------- 入退室の音 ---------- */
+function beep(kind){
+  if (!S.ctx) return;
+  const tones = kind === 'join' ? [660, 990] : [660, 440];
+  const t0 = S.ctx.currentTime;
+  tones.forEach((f, i) => {
+    const o = S.ctx.createOscillator(), g = S.ctx.createGain();
+    const t = t0 + i * 0.13;
+    o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.18, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+    o.connect(g).connect(S.ctx.destination);
+    o.start(t); o.stop(t + 0.13);
+  });
+}
+
+/* ---------- 画面を消さない ---------- */
+async function keepAwake(on){
+  try{
+    if (on && 'wakeLock' in navigator){
+      if (!S.wakeLock) S.wakeLock = await navigator.wakeLock.request('screen');
+      S.wakeLock.addEventListener('release', () => { S.wakeLock = null; });
+    }else if (!on && S.wakeLock){
+      await S.wakeLock.release(); S.wakeLock = null;
+    }
+  }catch{}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden'){ S.hiddenAt = Date.now(); return; }
+  if (document.visibilityState === 'visible' && S.joined){
+    if ((settings.awake || P.on) && !isNative) keepAwake(true);
+    if (!isNative && S.hiddenAt && Date.now() - S.hiddenAt > 10000){
+      showToast('画面が消えていたため、つなぎ直しています…');
+      scheduleRejoin(300);
+    }
+    S.hiddenAt = 0;
+    if (S.ctx) S.ctx.resume().catch(()=>{});
+    if (S.peer && S.peer.disconnected && !S.peer.destroyed){ try{ S.peer.reconnect(); }catch{} }
+  }
+});
+window.addEventListener('online', () => { if (S.joined) scheduleRejoin(1000); });
+
+/* ---------- 操作 ---------- */
+$('btnMute').onclick = () => {
+  S.manualMute = !S.manualMute;
+  $('btnMute').classList.toggle('on', S.manualMute);
+  $('btnMute').textContent = S.manualMute ? 'ミュート解除' : 'ミュート';
+};
+$('btnLeave').onclick = () => { if (confirm('通話から退出しますか？')) leave(); };
+
+function leave(){
+  exitPocket();
+  S.leaving = true; S.joined = false;
+  clearTimeout(S.rejoinTimer); S.rejoinTimer = null;
+  stopLoops();
+  for (const id of [...S.members.keys()]) removeMember(id, false);
+  try{ S.peer && S.peer.destroy(); }catch{}
+  S.peer = null;
+  [S.rawStream, S.sendStream].forEach(st => st && st.getTracks().forEach(t => t.stop()));
+  S.rawStream = S.sendStream = S.sendTrack = S.localAn = null;
+  S.manualMute = false;
+  $('btnMute').classList.remove('on'); $('btnMute').textContent = 'ミュート';
+  keepAwake(false);
+  nativeStop();
+  $('call').hidden = true; $('setup').hidden = false;
+}
+
+function renderModeSeg(){
+  document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('sel', b.dataset.mode === settings.mode));
+}
+document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => {
+  settings.mode = b.dataset.mode; store.set('mode', settings.mode); renderModeSeg();
+});
+$('sens').oninput = e => { settings.sens = Number(e.target.value); store.set('sens', settings.sens); };
+$('brStart').onchange = e => { settings.brStart = e.target.value; store.set('brStart', settings.brStart); };
+$('brEnd').onchange = e => { settings.brEnd = e.target.value; store.set('brEnd', settings.brEnd); };
+$('awake').onchange = e => { settings.awake = e.target.checked; store.set('awake', settings.awake); if (S.joined && !isNative) keepAwake(settings.awake); };
+
+$('autoPocket').onchange = e => { settings.autoPocket = e.target.checked; store.set('autoPocket', settings.autoPocket); };
+
+/* =========================================================
+   ポケットモード
+   - 画面を真っ黒にして、画面が消えないようにする（Web版）
+   - タッチは無効。どこかを触ると「長押しで解除」の輪がランダムな位置に出る
+   - 輪を1.5秒押し続けると解除（ポケットの中で偶然解除されにくい）
+   ========================================================= */
+const P = { on:false, moveTimer:null, ringTimer:null, holdTimer:null, holdStart:0 };
+const HOLD_MS = 1500, IDLE_MS = 30000;
+
+async function enterPocket(){
+  if (P.on || !S.joined) return;
+  P.on = true;
+  $('pocket').hidden = false;
+  $('unlockRing').hidden = true;
+  if (!isNative) await keepAwake(true);
+  try{
+    const el = document.documentElement;
+    if (el.requestFullscreen && !document.fullscreenElement) await el.requestFullscreen({ navigationUI:'hide' });
+  }catch{}
+  movePocketInfo();
+  clearInterval(P.moveTimer);
+  P.moveTimer = setInterval(movePocketInfo, 20000);  // 焼き付き防止に文字の位置を動かす
+  tickPocket();
+}
+
+function exitPocket(){
+  if (!P.on) return;
+  P.on = false;
+  $('pocket').hidden = true;
+  clearInterval(P.moveTimer); clearTimeout(P.ringTimer); cancelHold();
+  if (!isNative && !settings.awake) keepAwake(false);
+  try{ if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen(); }catch{}
+  S.lastTouch = Date.now();
+}
+
+function randomPos(el, w, h){
+  const W = window.innerWidth, H = window.innerHeight;
+  el.style.left = Math.round(20 + Math.random() * Math.max(0, W - w - 40)) + 'px';
+  el.style.top  = Math.round(40 + Math.random() * Math.max(0, H - h - 80)) + 'px';
+}
+function movePocketInfo(){ randomPos($('pocketInfo'), 220, 60); }
+
+function tickPocket(){
+  if (!P.on){
+    const d = new Date();
+    const c = $('clock');
+    if (c) c.firstChild.nodeValue = String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+  }
+  // 一定時間操作が無ければ自動でポケットモード
+  if (!P.on && S.joined && settings.autoPocket && Date.now() - S.lastTouch > IDLE_MS) enterPocket();
+  if (!P.on) return;
+  const n = [...S.members.values()].filter(m => m.stream).length;
+  let st = '待機';
+  if (S.manualMute) st = 'ミュート中';
+  else if (S.breakNow) st = '休憩中';
+  else if (S.sending) st = '送信中';
+  $('pState').textContent = st;
+  $('pMembers').textContent = S.netKind === 'ok'
+    ? (n ? `${n}人と通話中` : '参加待ち')
+    : (S.netText || '接続中…');
+}
+
+// 通常画面での操作を記録（自動ポケットモードの判定用）
+['pointerdown','keydown','scroll'].forEach(ev =>
+  document.addEventListener(ev, () => { if (!P.on) S.lastTouch = Date.now(); }, { passive:true, capture:true }));
+
+$('btnPocket').onclick = () => enterPocket();
+
+// ポケット画面：どこを触っても反応しない。触ると解除用の輪だけ出す
+$('pocket').addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (e.target.closest('#unlockRing')) return;
+  const ring = $('unlockRing');
+  if (ring.hidden){
+    randomPos(ring, 120, 120);
+    ring.style.setProperty('--p', 0);
+    ring.hidden = false;
+  }
+  clearTimeout(P.ringTimer);
+  P.ringTimer = setTimeout(() => { if (!P.holdStart) ring.hidden = true; }, 3000);
+});
+['touchstart','touchmove','contextmenu','gesturestart'].forEach(ev =>
+  $('pocket').addEventListener(ev, e => e.preventDefault(), { passive:false }));
+
+$('unlockRing').addEventListener('pointerdown', e => {
+  e.preventDefault(); e.stopPropagation();
+  clearTimeout(P.ringTimer);
+  P.holdStart = Date.now();
+  try{ e.target.setPointerCapture && e.target.setPointerCapture(e.pointerId); }catch{}
+  P.holdTimer = setInterval(() => {
+    const p = Math.min(1, (Date.now() - P.holdStart) / HOLD_MS);
+    $('unlockRing').style.setProperty('--p', p);
+    if (p >= 1){ cancelHold(); exitPocket(); }
+  }, 30);
+});
+['pointerup','pointercancel','pointerleave'].forEach(ev =>
+  $('unlockRing').addEventListener(ev, () => {
+    if (!P.holdStart) return;
+    cancelHold();
+    $('unlockRing').style.setProperty('--p', 0);
+    P.ringTimer = setTimeout(() => { $('unlockRing').hidden = true; }, 1500);
+  }));
+function cancelHold(){ clearInterval(P.holdTimer); P.holdTimer = null; P.holdStart = 0; }
+
+/* ---------- お知らせ表示 ---------- */
+function showToast(msg){
+  const t = $('toast'); t.textContent = msg; t.hidden = false;
+  clearTimeout(t._tm); t._tm = setTimeout(() => { t.hidden = true; }, 4000);
+}
+
+window.addEventListener('beforeunload', () => { try{ S.peer && S.peer.destroy(); }catch{} });
+</script>
+</body>
+</html>
