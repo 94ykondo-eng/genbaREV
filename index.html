@@ -289,7 +289,18 @@ const S = {
 $('inName').value = store.get('name', '');
 $('inCh').value   = store.get('channel', '');
 $('inPass').value = store.get('pass', '');
-if ($('inName').value && $('inCh').value) $('btnJoin').textContent = '前回のチャンネルに参加';
+/* 参加ボタンの表示：いま入力されているチャンネル名を出す */
+function updateJoinLabel(){
+  const ch = $('inCh').value.trim();
+  const last = store.get('channel', '');
+  const btn = $('btnJoin');
+  if (btn.disabled) return;
+  if (!ch) btn.textContent = '参加する';
+  else if (ch === last) btn.textContent = `「${ch}」に参加（前回と同じ）`;
+  else btn.textContent = `「${ch}」に参加`;
+}
+['input','change'].forEach(ev => $('inCh').addEventListener(ev, updateJoinLabel));
+updateJoinLabel();
 if (!window.isSecureContext) $('secureWarn').hidden = false;
 
 $('sens').value = settings.sens;
@@ -349,7 +360,7 @@ $('btnJoin').onclick = async () => {
     leave();
   }finally{
     $('btnJoin').disabled = false;
-    $('btnJoin').textContent = '前回のチャンネルに参加';
+    updateJoinLabel();
   }
 };
 
